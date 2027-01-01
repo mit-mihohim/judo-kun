@@ -1,19 +1,19 @@
-const L = require('/home/user/judo/logic.js');
-for (let s = 0; s < 5; s++) {
-  let n = 0, fallback = 0, bad = 0, limits = {}, maps = new Set(); const t0 = Date.now();
-  for (let i = 0; i < 400; i++) {
+// ランダム生成: 400回×5面で、解ける・上限に収まる・投げる必要がある
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const L = require('../logic.js');
+
+for (let s = 0; s < 5; s++) test(`ランダム生成 ステージ${s + 1}`, t => {
+  const n = 400, maps = new Set();
+  let fallback = 0;
+  for (let i = 0; i < n; i++) {
     const lv = L.generate(s);
     if (lv === L.LEVELS[s]) fallback++;
     maps.add(lv.map.join('/') + lv.dir);
-    const best = L.solve(lv, true), noT = L.solve(lv, false);
-    const ok = best <= lv.limit && (s < 2 || noT > lv.limit);
-    if (!ok) bad++;
-    limits[lv.limit] = (limits[lv.limit] || 0) + 1;
-    n++;
+    assert.ok(L.solve(lv, true) <= lv.limit, `上限で解ける: ${lv.map.join('/')}`);
+    if (s >= 2) assert.ok(L.solve(lv, false) > lv.limit, `投げないと通れない: ${lv.map.join('/')}`);
   }
-  console.log('stage', s + 1, 'n', n, 'unique', maps.size, 'fallback', fallback, 'bad', bad, 'limits', JSON.stringify(limits), 'ms/gen', ((Date.now() - t0) / n).toFixed(1));
-}
-// cross-check solve() with simulate on a found path for the fixed levels
-const sols = ['FFFF', 'FFFRFFF', 'FTFFF', 'FTFFLFTFFF', 'TFFRFTFFFFLFTFF'];
-L.LEVELS.forEach((lv, i) => console.log('fixed', i + 1, 'solve', L.solve(lv, true), 'expected', sols[i].length, 'noThrow', L.solve(lv, false)));
-console.log(L.generate(4).map.join('\n'));
+  t.diagnostic(`ちがう配置 ${maps.size}/${n}、固定面に戻った回数 ${fallback}`);
+  assert.ok(maps.size > n / 4, '配置が毎回かわる');
+  assert.ok(fallback < n / 20, '固定面にほとんど戻らない');
+});

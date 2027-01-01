@@ -1,50 +1,47 @@
-const { JSDOM } = require('jsdom');
-const fs = require('fs');
-const html = fs.readFileSync('/home/user/judo/index.html', 'utf8');
-const dom = new JSDOM(html, { runScripts: 'dangerously', pretendToBeVisual: true, url: 'https://example.test/' });
-const w = dom.window, d = w.document;
-const errs = []; w.addEventListener('error', e => errs.push(e.message));
-const sleep = ms => new Promise(r => setTimeout(r, ms));
-const click = el => el.dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
-const sols = ['FFFF', 'FFFRFFF', 'FTFFF', 'FTFFLFTFFF', 'TFFRFTFFFFLFTFF'];
-const waitModal = async () => { for (let i = 0; i < 200; i++) { if (d.getElementById('modal').classList.contains('show')) return true; await sleep(100); } return false; };
-(async () => {
-  await sleep(200);
-  console.log('belt:', d.getElementById('beltbox').textContent, '| say:', d.getElementById('say').textContent);
-  // fail case on stage 1: too few cards
-  click(d.querySelector('[data-c=F]')); click(d.querySelector('[data-c=F]'));
-  click(d.getElementById('go')); await waitModal();
-  console.log('short test ->', d.getElementById('box').textContent);
-  click(d.querySelector('[data-act=fix]'));
-  // remove via tap on slot, clear
-  click(d.querySelector('#prog [data-i="0"]'));
-  console.log('after tap-remove count', d.getElementById('count').textContent);
-  click(d.getElementById('clear'));
-  // stage 2 locked?
-  click(d.querySelector('[data-s="1"]'));
-  console.log('locked msg:', d.getElementById('say').textContent);
+// 画面: 失敗の表示、カードの出し入れ、ロック、5面クリアで帯が上がる
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { openGame } = require('./helpers/game.js');
+
+const count = g => g.$('count').textContent;
+const BELTS = ['しろ', 'きいろ', 'オレンジ', 'みどり', 'ちゃいろ', 'くろ'];
+
+test('カードを並べて遊ぶ', async () => {
+  const g = await openGame();
+  assert.match(g.$('beltbox').textContent, /しろ$/);
+
+  // 向きを変えるだけでは、どの配置でもゴールに届かない
+  await g.run('LL');
+  assert.match(g.$('box').textContent, /おしい！.*ゴールまで あと すこし！/);
+  g.click('[data-act=fix]');
+  g.click('#prog [data-i="0"]');
+  assert.match(count(g), /^1 \//, 'タップで1枚消える');
+  g.click(g.$('clear'));
+  assert.match(count(g), /^0 \//, 'ぜんぶ けす');
+  g.click('[data-s="1"]');
+  assert.match(g.$('say').textContent, /クリアすると あそべるよ/, 'ステージ2はまだ遊べない');
+
   for (let s = 0; s < 5; s++) {
-    for (const c of sols[s]) click(d.querySelector(`.cardbtn[data-c=${c}]`));
-    console.log(`stage ${s + 1} count`, d.getElementById('count').textContent);
-    click(d.getElementById('go'));
-    const ok = await waitModal();
-    console.log(`stage ${s + 1} modal:`, ok, d.querySelector('#box h3').textContent, '|', d.querySelector('#box p').textContent, '| belt:', d.getElementById('beltbox').textContent);
-    const next = d.querySelector('[data-act=next]');
-    if (s === 2) { // also check bump failure on stage 4 later
-    }
-    if (next) click(next);
+    await g.clearStage();
+    assert.equal(g.d.querySelector('#box h3').textContent, s === 4 ? 'くろおび ごうかく！' : 'クリア！');
+    assert.ok(g.$('beltbox').textContent.endsWith(BELTS[s + 1]), `帯が${BELTS[s + 1]}になる`);
+    g.click(s === 4 ? '[data-act=home]' : '[data-act=next]');
   }
-  // bump test stage 3 replay
-  click(d.querySelector('[data-act=home]')); await sleep(50);
-  click(d.querySelector('[data-s="2"]'));
-  for (const c of 'FFF') click(d.querySelector(`.cardbtn[data-c=${c}]`));
-  click(d.getElementById('go')); await waitModal();
-  console.log('bump test ->', d.getElementById('box').textContent);
-  // full palette test: limit 7
-  click(d.querySelector('[data-act=fix]'));
-  for (let i = 0; i < 9; i++) click(d.querySelector('.cardbtn[data-c=F]'));
-  console.log('limit test count', d.getElementById('count').textContent, 'disabled', d.querySelector('.cardbtn').disabled);
-  console.log('saved', w.localStorage.getItem('judokun-progress-v1'));
-  console.log('errors', errs);
-  process.exit(0);
-})();
+
+  // ステージ3で「なげる」を抜くと、相手にぶつかる
+  g.click('[data-s="2"]');
+  await g.run([...g.solution()].filter(c => c !== 'T'));
+  assert.match(g.$('box').textContent, /あいてに ぶつかった！/);
+
+  // 上限より多くは置けない
+  g.click('[data-act=fix]');
+  g.click(g.$('clear'));
+  const { limit } = g.readBoard();
+  g.put('F'.repeat(limit + 2));
+  assert.ok(count(g).startsWith(`${limit} / ${limit} `));
+  assert.equal(g.d.querySelector('.cardbtn').disabled, true);
+
+  assert.deepEqual(g.stored('judokun-progress-v1'), { cleared: [true, true, true, true, true] });
+  assert.deepEqual(g.errors, []);
+  g.close();
+});

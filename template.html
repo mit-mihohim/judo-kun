@@ -5,9 +5,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>じゅうどうくん プログラミング道場</title>
 <meta name="claude:search" content="子ども向けのプログラミングゲーム。命令カード（まえへ・みぎをむく・ひだりをむく・なげる）をタップで並べ、実行ボタンで柔道着の男の子を6×6の畳の上で動かし、ゴールまで連れていく。全5ステージで、じゃまをする相手を投げて進み、クリアするごとに帯の色が白から黒へ上がっていく。タブレット向けのタップ操作のパズル。">
+<meta name="theme-color" content="#1d2b5e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="じゅうどうくん">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" type="image/png" href="./icons/icon-192.png">
+<link rel="apple-touch-icon" href="./icons/icon-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <style>
 :root{color-scheme:light;--bg:#1d2b5e;--bg2:#15214a;--ink:#fff;--wood:#8a5a2f;--wood2:#6a4220;--tatami:#d6d38f;--tatami2:#c4c178;--red:#e5383b;--yel:#ffcc2e;--panel:#f7f3e8;--pink:#2a2a2a}
 *{box-sizing:border-box;min-width:0}
@@ -264,21 +270,68 @@ function renderSound(){
   $('snd').setAttribute('aria-pressed', on ? 'true' : 'false');
 }
 
-// ---- そうさログ（この端末の中だけに保存） ----
+// ---- そうさログ（この端末に保存し、送信待ちにも入れる） ----
 const LOGKEY = 'judokun-log-v1';
 let layoutTries = 0;
 function readLog(){ try { const v = JSON.parse(localStorage.getItem(LOGKEY) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; } }
 function addLog(rec){
+  rec = {...rec, id: randomId(), device: deviceId()};
   try { const l = readLog(); l.push(rec); while (l.length > 3000) l.shift(); localStorage.setItem(LOGKEY, JSON.stringify(l)); } catch (e) {}
+  try { writeOutbox([...readOutbox(), rec].slice(-OUTBOX_MAX)); } catch (e) {}
 }
+
+// ---- ログの送信（失敗しても ゲームは止めず、画面にも出さない） ----
+const SYNC_URL = '';   // Apps Script のウェブアプリの URL。空なら送らない
+const SYNC_TOKEN = ''; // Apps Script の TOKEN と同じ値
+const OUTBOXKEY = 'judokun-outbox-v1', DEVICEKEY = 'judokun-device-v1';
+const OUTBOX_MAX = 3000, SEND_MAX = 50, SEND_TIMEOUT = 30000;
+function randomId(){
+  const b = crypto.getRandomValues(new Uint8Array(16));
+  b[6] = b[6] & 15 | 64; b[8] = b[8] & 63 | 128;
+  return [...b].map(v => v.toString(16).padStart(2, '0')).join('').replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5');
+}
+let device = null;
+function deviceId(){
+  if (device) return device;
+  try { device = localStorage.getItem(DEVICEKEY); } catch (e) {}
+  if (!/^[0-9a-f-]{36}$/.test(device || '')) {
+    device = randomId();
+    try { localStorage.setItem(DEVICEKEY, device); } catch (e) {}
+  }
+  return device;
+}
+function readOutbox(){ try { const v = JSON.parse(localStorage.getItem(OUTBOXKEY) || '[]'); return Array.isArray(v) ? v.filter(r => r && typeof r.id === 'string') : []; } catch (e) { return []; } }
+function writeOutbox(l){ localStorage.setItem(OUTBOXKEY, JSON.stringify(l)); }
+let sending = false, sendAgain = false;
+async function sendLog(){
+  if (!SYNC_URL) return;
+  if (sending) { sendAgain = true; return; }
+  const records = readOutbox().slice(0, SEND_MAX);
+  if (!records.length) return;
+  sending = true;
+  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), SEND_TIMEOUT);
+  try {
+    const res = await fetch(SYNC_URL, {method: 'POST', headers: {'Content-Type': 'text/plain;charset=utf-8'}, credentials: 'omit', signal: ctl.signal, body: JSON.stringify({token: SYNC_TOKEN, records})});
+    const ans = res.ok ? await res.json() : null;
+    if (ans && ans.ok === true) {
+      const done = new Set([ans.saved, ans.rejected].filter(Array.isArray).flat());
+      const sent = new Set(records.map(r => r.id).filter(id => done.has(id)));
+      // 送っているあいだに 増えた分を 消さないよう、読み直してから 消す
+      if (sent.size) writeOutbox(readOutbox().filter(r => !sent.has(r.id)));
+    }
+  } catch (e) {}
+  clearTimeout(timer); sending = false;
+  if (sendAgain) { sendAgain = false; sendLog(); }
+}
+window.addEventListener('online', sendLog);
 function stamp(){
   const d = new Date(), z = n => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}:${z(d.getMinutes())}:${z(d.getSeconds())}`;
 }
 const REASON_JA = {clear: 'クリア', short: 'たりない', bump: 'あいてに ぶつかる', wall: 'はしら', edge: 'たたみの そと', empty: 'カードなし'};
 function logCSV(){
-  const rows = [['日時', '種類', 'ステージ', '結果', '使った枚数', '並べた枚数', '最短', '上限', 'この配置で何回目', 'カード', '配置', '最初の向き']];
-  for (const r of readLog()) rows.push([r.t, r.k === 'run' ? 'じっこう' : 'べつの問題', r.s, r.k === 'run' ? REASON_JA[r.r] || r.r : (r.why || ''), r.u ?? '', r.n ?? '', r.b ?? '', r.lim ?? '', r.try ?? '', r.p || '', r.map || '', r.d ?? '']);
+  const rows = [['日時', '種類', 'ステージ', '結果', '使った枚数', '並べた枚数', '最短', '上限', 'この配置で何回目', 'カード', '配置', '最初の向き', 'id', 'device']];
+  for (const r of readLog()) rows.push([r.t, r.k === 'run' ? 'じっこう' : 'べつの問題', r.s, r.k === 'run' ? REASON_JA[r.r] || r.r : (r.why || ''), r.u ?? '', r.n ?? '', r.b ?? '', r.lim ?? '', r.try ?? '', r.p || '', r.map || '', r.d ?? '', r.id || '', r.device || '']);
   return 'じゅうどうくん そうさログ（カード: F=まえへ R=みぎを むく L=ひだりを むく T=なげる / 配置: S=スタート G=ゴール E=あいて #=はしら）\n' + rows.map(r => r.join(',')).join('\n');
 }
 function showRecords(){
@@ -296,7 +349,7 @@ function showRecords(){
   openModal(`<div class="rec"><h3>きろく</h3>
     <div class="sum"><div><b>${runs.length}</b>じっこう</div><div><b>${clears.length}</b>クリア</div><div><b>${days}</b>あそんだ日</div></div>
     <table><thead><tr><th>面</th><th>じっこう</th><th>クリア</th><th>クリア率</th><th>よぶんな<br>枚数</th><th>多い<br>まちがい</th></tr></thead><tbody>${per}</tbody></table>
-    <p class="muted">「よぶんな枚数」は、クリアしたときに 最短より 何枚 多く使ったかの平均です。きろくは この端末の中にだけ 保存されます。</p>
+    <p class="muted">「よぶんな枚数」は、クリアしたときに 最短より 何枚 多く使ったかの平均です。きろくは この端末に 保存し、ゲームを よくするために 作った人へも 送ります（名前などは 送りません）。「ログを けす」で きえるのは、この端末の きろくだけです。</p>
     <div class="btns"><button class="main" data-act="copylog">ログを コピー</button><button data-act="close">とじる</button><button data-act="wipe">ログを けす</button></div>
     <div id="logout"></div></div>`);
 }
@@ -439,6 +492,7 @@ async function run(){
   if (token !== runToken) return;
   layoutTries++;
   addLog({k: 'run', t: stamp(), s: state.stage + 1, r: res.reason, u: res.ok ? res.used : null, n: state.prog.length, b: window.JudoLogic.solve(lv, true), lim: lv.limit, try: layoutTries, p: state.prog.join(''), map: lv.map.join('/'), d: lv.dir});
+  sendLog();
   if (res.ok) { await celebrate(); if (token !== runToken) return; }
   running = false; finished = true;
   const last = res.steps.length ? res.steps[res.steps.length - 1].i : null;
@@ -527,7 +581,9 @@ function start(d){
   if (d && okLv(d.level) && d.stage === state.stage) state.level = {...LEVELS[state.stage], map: d.level.map, dir: d.level.dir, limit: d.level.limit}; else newLevel();
   if (d && Array.isArray(d.prog)) state.prog = d.prog.filter(c => 'FRLT'.includes(c)).slice(0, cur().limit);
   renderHeader(); renderSound(); buildBoard(); renderProg(); intro();
+  sendLog();
 }
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
 window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
 }
 </script>
