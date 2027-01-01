@@ -1,0 +1,535 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>じゅうどうくん プログラミング道場</title>
+<meta name="claude:search" content="子ども向けのプログラミングゲーム。命令カード（まえへ・みぎをむく・ひだりをむく・なげる）をタップで並べ、実行ボタンで柔道着の男の子を6×6の畳の上で動かし、ゴールまで連れていく。全5ステージで、じゃまをする相手を投げて進み、クリアするごとに帯の色が白から黒へ上がっていく。タブレット向けのタップ操作のパズル。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#1d2b5e;--bg2:#15214a;--ink:#fff;--wood:#8a5a2f;--wood2:#6a4220;--tatami:#d6d38f;--tatami2:#c4c178;--red:#e5383b;--yel:#ffcc2e;--panel:#f7f3e8;--pink:#2a2a2a}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 "M PLUS Rounded 1c","Hiragino Maru Gothic ProN","Hiragino Sans","Yu Gothic",sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+button{font:inherit;color:inherit;border:0;cursor:pointer;touch-action:manipulation}
+button:focus-visible{outline:4px solid var(--yel);outline-offset:3px}
+button:disabled{cursor:default}
+.wrap{max-width:1240px;margin:0 auto;padding:14px 16px 24px}
+header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 16px;margin-bottom:12px}
+h1{margin:0;font-size:clamp(24px,4.2vw,40px);line-height:1.1;font-weight:800;letter-spacing:.02em}
+h1 small{display:block;font-size:15px;font-weight:500;opacity:.85;margin-top:4px;letter-spacing:0}
+.beltbox{display:flex;align-items:center;gap:10px;background:var(--bg2);border-radius:999px;padding:6px 16px 6px 8px;font-weight:700}
+.beltbox svg{width:54px;height:30px}.hdr{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.snd{display:flex;align-items:center;gap:6px;height:44px;padding:0 14px;border-radius:999px;background:var(--bg2);font-weight:700}.snd svg{width:24px;height:24px}
+.game{display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+@media (orientation:landscape) and (min-width:820px){.game{grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);align-items:start}}
+.toprow{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin-bottom:10px}.stages{display:flex;gap:8px;flex-wrap:wrap}.newq{height:48px;border-radius:14px;background:var(--yel);color:#2a2a2a;font-weight:800;font-size:16px;padding:0 14px;box-shadow:0 4px 0 rgba(0,0,0,.25)}.newq:disabled{opacity:.5}
+.stg{min-width:56px;height:48px;border-radius:14px;background:var(--bg2);font-weight:800;font-size:18px;display:flex;align-items:center;justify-content:center;gap:6px;padding:0 12px;border:3px solid transparent}
+.stg i{width:14px;height:14px;border-radius:50%;display:inline-block;border:2px solid rgba(255,255,255,.6)}
+.stg.on{border-color:var(--yel);background:#2c3d7d}
+.stg.lock{opacity:.45}
+.stg.done::after{content:"";width:16px;height:10px;border:solid #7be07b;border-width:0 0 4px 4px;transform:rotate(-45deg) translateY(-3px)}
+.frame{background:linear-gradient(var(--wood),var(--wood2));padding:12px;border-radius:18px;box-shadow:0 10px 0 rgba(0,0,0,.25)}
+.board{position:relative;aspect-ratio:1;width:100%;max-width:min(100%,44vh);margin:0 auto;background:var(--tatami);border-radius:6px;overflow:hidden;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));grid-template-rows:repeat(6,minmax(0,1fr))}
+@media (orientation:landscape) and (min-width:820px){.board{max-width:min(100%,74vh)}}
+.cell{border:1.5px solid #9d9a55;position:relative;background:repeating-linear-gradient(90deg,var(--tatami) 0 6px,var(--tatami2) 6px 7px)}
+.cell:nth-child(2n){background:repeating-linear-gradient(0deg,var(--tatami) 0 6px,var(--tatami2) 6px 7px)}
+.cell.wall{background:radial-gradient(circle at 30% 30%,#b27a44,#7a4a22 70%);border-color:#5a3515;box-shadow:inset 0 -6px 0 rgba(0,0,0,.25)}
+.cell.wall::after{content:"";position:absolute;inset:18%;border-radius:50%;border:3px solid rgba(255,255,255,.18)}
+.cell.goal{background:radial-gradient(circle,#fff6b8,#f2d660 75%)}
+.cell.goal svg{position:absolute;inset:8%;width:84%;height:84%}
+.piece{position:absolute;left:0;top:0;width:calc(100%/6);height:calc(100%/6);transform:translate(calc(var(--x)*100%),calc(var(--y)*100%));transition:transform .42s ease;pointer-events:none}
+.piece .body{width:100%;height:100%;position:relative}
+.piece svg.kid{position:absolute;inset:2%;width:96%;height:96%;overflow:visible}
+.arrow{position:absolute;inset:0;transition:transform .35s ease}
+.arrow svg{position:absolute;left:50%;top:-12%;width:34%;height:34%;transform:translateX(-50%)}
+.piece.thrown .body{animation:fly .9s ease-in forwards}
+@keyframes fly{30%{transform:translateY(-35%) rotate(200deg) scale(1.1)}100%{transform:translateY(-160%) rotate(720deg) scale(.2);opacity:0}}
+.piece.shake .body{animation:shake .45s ease}
+@keyframes shake{20%{transform:translateX(-10%)}40%{transform:translateX(10%)}60%{transform:translateX(-7%)}80%{transform:translateX(5%)}}
+.piece.hop .body{animation:hop .5s ease}
+@keyframes hop{40%{transform:translateY(-18%)}}
+.pop{position:absolute;left:50%;top:-4%;transform:translateX(-50%);white-space:nowrap;background:#fff;color:var(--red);font-weight:800;font-size:clamp(14px,2.6vw,22px);padding:2px 10px;border-radius:12px;border:3px solid var(--red);animation:pop 1s ease forwards;z-index:5}
+@keyframes pop{0%{transform:translate(-50%,10px) scale(.5);opacity:0}25%{transform:translate(-50%,0) scale(1.1);opacity:1}80%{opacity:1}100%{transform:translate(-50%,-14px);opacity:0}}
+.say{margin:10px 2px 0;min-height:2.9em;background:var(--bg2);border-radius:14px;padding:10px 14px;font-weight:700;font-size:18px}
+.say b{color:var(--yel)}
+.panel{background:var(--panel);color:#2a2a2a;border-radius:20px;padding:14px 16px;display:grid;gap:10px}
+.panel h2{margin:0;font-size:19px;display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
+.panel h2 span{font-size:16px;font-weight:700;color:#6b6b6b}
+.prog{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:8px}
+.slot{aspect-ratio:1;border:3px dashed #c9c1a8;border-radius:14px;display:flex;align-items:center;justify-content:center;color:#b8ae92;font-weight:800;font-size:18px;position:relative;background:#fff}
+.slot.card{border-style:solid;color:#fff;flex-direction:column;gap:0;padding:2px}
+.slot.card svg{width:56%;height:56%}
+.slot.card small{font-size:11px;line-height:1.1;font-weight:800}
+.slot .no{position:absolute;top:3px;left:6px;font-size:11px;font-weight:800;opacity:.85}
+.slot.now{outline:5px solid var(--yel);outline-offset:2px;transform:scale(1.06)}
+.slot.bad{outline:5px solid var(--red);outline-offset:2px}
+.slot.doneStep{opacity:.55}
+.cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+@media (max-width:520px){.cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.cardbtn{min-height:84px;border-radius:18px;color:#fff;font-weight:800;font-size:18px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:8px 4px;box-shadow:0 6px 0 rgba(0,0,0,.22);transition:transform .08s}
+.cardbtn:active:not(:disabled){transform:translateY(4px);box-shadow:0 2px 0 rgba(0,0,0,.22)}
+.cardbtn svg{width:42px;height:42px}
+.cardbtn:disabled,.ctrl button:disabled{opacity:.4}
+.F{background:#2f74d0}.R{background:#2a9d55}.L{background:#ea7b16}.T{background:#d8323a}
+.ctrl{display:grid;grid-template-columns:1fr 1fr 1.6fr;gap:10px}
+.ctrl button{min-height:58px;border-radius:16px;font-weight:800;font-size:17px;background:#e2dccb;color:#3a3a3a;box-shadow:0 5px 0 rgba(0,0,0,.15)}
+.ctrl .go{background:var(--red);color:#fff;font-size:22px}
+.note{font-size:14px;color:#6b6b6b;margin:0}
+.modal{position:fixed;inset:0;background:rgba(10,16,40,.6);display:none;align-items:center;justify-content:center;padding:20px;z-index:20}
+.modal.show{display:flex}
+.box{background:#fff;color:#222;border-radius:24px;padding:24px 22px;max-width:440px;width:100%;text-align:center;box-shadow:0 14px 0 rgba(0,0,0,.25);animation:in .35s ease}
+@keyframes in{from{transform:scale(.7);opacity:0}}
+.box h3{margin:0 0 6px;font-size:30px;line-height:1.15}
+.box p{margin:6px 0 16px;font-size:18px;font-weight:700}
+.box .big{width:150px;height:150px;margin:0 auto}.box .big svg{width:100%;height:100%}
+.box .btns{display:grid;gap:10px}
+.box button{min-height:60px;border-radius:16px;font-weight:800;font-size:20px;background:#e2dccb;color:#333}
+.box button.main{background:var(--red);color:#fff}
+
+.fx{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:6}
+.fx i{position:absolute;top:-8%;width:3.2%;height:5%;border-radius:2px;left:var(--l);background:var(--c);animation:fall var(--d) cubic-bezier(.3,.6,.6,1) var(--w) forwards;opacity:0}
+@keyframes fall{0%{opacity:1;transform:translate(0,0) rotate(0)}100%{opacity:1;transform:translate(var(--dx),115vh) rotate(var(--r))}}
+.fx b{position:absolute;left:var(--x);top:var(--y);width:7%;aspect-ratio:1;background:#fff36b;clip-path:polygon(50% 0,61% 38%,100% 50%,61% 62%,50% 100%,39% 62%,0 50%,39% 38%);animation:star .9s ease-out var(--w) forwards;opacity:0}
+@keyframes star{0%{opacity:0;transform:scale(.2) rotate(0)}40%{opacity:1;transform:scale(1.4) rotate(90deg)}100%{opacity:0;transform:scale(.6) rotate(180deg)}}
+.piece.win .body{animation:winjump .55s ease-in-out 3}
+@keyframes winjump{50%{transform:translateY(-30%) scale(1.12)}}
+.cell.goal.lit{animation:glow .5s ease-in-out 4 alternate}
+@keyframes glow{to{background:radial-gradient(circle,#fff,#ffe14d 80%);box-shadow:0 0 30px 8px #fff36b}}
+.banner{position:absolute;left:50%;top:38%;transform:translate(-50%,-50%);z-index:7;background:var(--red);color:#fff;font-weight:800;font-size:clamp(26px,6vw,48px);padding:6px 26px;border-radius:18px;border:5px solid #fff;box-shadow:0 8px 0 rgba(0,0,0,.25);white-space:nowrap;animation:bannerIn .5s cubic-bezier(.2,1.6,.4,1) both}
+@keyframes bannerIn{from{transform:translate(-50%,-50%) scale(.2) rotate(-12deg);opacity:0}}
+.box .big{animation:bounce 1s ease-in-out infinite}
+@keyframes bounce{50%{transform:translateY(-8px)}}
+.rec{text-align:left;max-height:70vh;overflow:auto}
+.rec table{width:100%;border-collapse:collapse;font-size:15px;margin:8px 0 12px}
+.rec th,.rec td{padding:6px 4px;border-bottom:1px solid #e4ddc8;text-align:center}
+.rec th:first-child,.rec td:first-child{text-align:left}
+.rec .sum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:6px 0 4px}
+.rec .sum div{background:#f4efe1;border-radius:12px;padding:8px;text-align:center;font-size:13px;font-weight:700}
+.rec .sum b{display:block;font-size:26px;color:var(--red)}
+.rec textarea{width:100%;height:120px;font-size:12px;margin-top:6px;border-radius:10px;border:2px solid #d8cfb5;padding:6px}
+.rec .muted{font-size:13px;color:#777;font-weight:500;margin:4px 0}
+@media (prefers-reduced-motion:reduce){*{animation-duration:.01s!important;transition-duration:.01s!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>じゅうどうくん プログラミング道場<small>カードを ならべて「じっこう」！ じゅうどうくんを ゴールの おびまで つれていこう。もんだいは まいかい かわるよ</small></h1>
+    <div class="hdr"><button id="recbtn" class="snd">きろく</button><button id="snd" class="snd"></button><div class="beltbox" id="beltbox"></div></div>
+  </header>
+  <div class="game">
+    <section>
+      <div class="toprow"><div class="stages" id="stages"></div><button id="newq" class="newq">べつの もんだい</button></div>
+      <div class="frame"><div class="board" id="board"></div></div>
+      <div class="say" id="say"></div>
+    </section>
+    <section class="panel">
+      <h2>めいれいの じゅんばん <span id="count"></span></h2>
+      <div class="prog" id="prog"></div>
+      <p class="note">ならべた カードを タップすると、その カードを けせるよ。</p>
+      <h2>カード</h2>
+      <div class="cards" id="cards"></div>
+      <div class="ctrl">
+        <button id="back">1まい もどす</button>
+        <button id="clear">ぜんぶ けす</button>
+        <button id="go" class="go">じっこう！</button>
+      </div>
+    </section>
+  </div>
+</div>
+<div class="modal" id="modal"><div class="box" id="box"></div></div>
+<script>
+<!--LOGIC-->
+</script>
+<script>
+{
+const {LEVELS, parse, simulate, generate, DIRS} = window.JudoLogic;
+const BELTS = [
+  {n:'しろ', c:'#f4f4ef'}, {n:'きいろ', c:'#f5c400'}, {n:'オレンジ', c:'#f28a1c'},
+  {n:'みどり', c:'#2e9e4f'}, {n:'ちゃいろ', c:'#8a5a2b'}, {n:'くろ', c:'#1d1d1d'}
+];
+const CARD = {
+  F: {t:'まえへ', s:'まえへ', svg:'<svg viewBox="0 0 40 40"><path d="M20 4 L34 20 H25 V36 H15 V20 H6 Z" fill="#fff"/></svg>'},
+  R: {t:'みぎを むく', s:'みぎ', svg:'<svg viewBox="0 0 40 40"><path d="M8 30 V20 A10 10 0 0 1 18 10 H26" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round"/><path d="M24 2 L36 10 L24 18 Z" fill="#fff"/></svg>'},
+  L: {t:'ひだりを むく', s:'ひだり', svg:'<svg viewBox="0 0 40 40"><path d="M32 30 V20 A10 10 0 0 0 22 10 H14" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round"/><path d="M16 2 L4 10 L16 18 Z" fill="#fff"/></svg>'},
+  T: {t:'なげる', s:'なげる', svg:'<svg viewBox="0 0 40 40"><path d="M20 2 L24 13 L36 10 L28 19 L38 27 L25 26 L23 38 L17 28 L6 34 L11 22 L2 15 L14 14 Z" fill="#fff"/><circle cx="20" cy="20" r="5" fill="#d8323a"/></svg>'}
+};
+const FAIL = {
+  edge: 'たたみの そとに でちゃう！ むきや かずを たしかめよう。',
+  wall: 'はしらに ぶつかった！ よけて すすもう。',
+  bump: 'あいてに ぶつかった！ まえに あいてが いたら「なげる」だよ。',
+  short: 'ゴールまで あと すこし！ カードを たしてみよう。',
+  empty: 'まだ カードが ないよ。したの カードを タップして ならべてね。'
+};
+
+function kid(dir, belt, foe){
+  const gi = foe ? '#3b6fe0' : '#ffffff', line = foe ? '#1f3f8f' : '#bfc4d2';
+  const hair = foe ? '#4a2a14' : '#2a1f18', skin = '#f7d3b1', skinLine = '#d9a77e';
+  const [dx, dy] = DIRS[dir];
+  const back = dir === 0;
+  let s = '<svg class="kid" viewBox="0 0 100 100" aria-hidden="true">';
+  s += '<ellipse cx="50" cy="93" rx="27" ry="6" fill="rgba(0,0,0,.2)"/>';
+  s += `<rect x="15" y="52" width="15" height="26" rx="7.5" fill="${gi}" stroke="${line}" stroke-width="2.5"/>`;
+  s += `<rect x="70" y="52" width="15" height="26" rx="7.5" fill="${gi}" stroke="${line}" stroke-width="2.5"/>`;
+  s += `<circle cx="22.5" cy="80" r="6" fill="${skin}" stroke="${skinLine}" stroke-width="2"/><circle cx="77.5" cy="80" r="6" fill="${skin}" stroke="${skinLine}" stroke-width="2"/>`;
+  s += `<path d="M28 52 Q50 44 72 52 L74 89 Q50 94 26 89 Z" fill="${gi}" stroke="${line}" stroke-width="2.5"/>`;
+  if (!back) s += `<path d="M39 50 L50 67 L61 50" fill="none" stroke="${line}" stroke-width="3.5" stroke-linejoin="round"/>`;
+  else s += `<path d="M50 52 V70" stroke="${line}" stroke-width="2.5"/>`;
+  s += `<rect x="26.5" y="70" width="47" height="8" rx="2" fill="${belt}" stroke="rgba(0,0,0,.4)" stroke-width="1.5"/>`;
+  if (!back) s += `<path d="M47 76 L42 88 L47 88 L50 79 L53 88 L58 88 L53 76 Z" fill="${belt}" stroke="rgba(0,0,0,.4)" stroke-width="1.5"/><rect x="45" y="68.5" width="10" height="11" rx="2.5" fill="${belt}" stroke="rgba(0,0,0,.4)" stroke-width="1.5"/>`;
+  // head
+  s += `<circle cx="29" cy="34" r="5" fill="${skin}" stroke="${skinLine}" stroke-width="2"/><circle cx="71" cy="34" r="5" fill="${skin}" stroke="${skinLine}" stroke-width="2"/>`;
+  s += `<circle cx="50" cy="31" r="21" fill="${skin}" stroke="${skinLine}" stroke-width="2.5"/>`;
+  if (back) {
+    s += `<circle cx="50" cy="30" r="21" fill="${hair}"/><path d="M40 16 Q50 12 58 18" stroke="rgba(255,255,255,.25)" stroke-width="3" fill="none" stroke-linecap="round"/>`;
+  } else {
+    const off = dx * 6;
+    s += `<path d="M29 30 Q28 9 50 9 Q72 9 71 30 Q${64 + off} ${19} ${50 + off} 20 Q${36 + off} 19 29 30 Z" fill="${hair}"/>`;
+    const ex = 50 + dx * 7, ey = 34;
+    const gap = dx ? 6.5 : 8;
+    if (foe) {
+      s += `<path d="M29 24 Q50 17 71 24 L71 28 Q50 21 29 28 Z" fill="#e5383b"/>`;
+      s += `<path d="M${ex - gap - 4} ${ey - 7} L${ex - gap + 3} ${ey - 4.5} M${ex + gap + 4} ${ey - 7} L${ex + gap - 3} ${ey - 4.5}" stroke="${hair}" stroke-width="2.8" stroke-linecap="round"/>`;
+    }
+    s += `<ellipse cx="${ex - gap}" cy="${ey}" rx="3" ry="3.8" fill="#2a1f18"/><ellipse cx="${ex + gap}" cy="${ey}" rx="3" ry="3.8" fill="#2a1f18"/>`;
+    s += `<circle cx="${ex - gap + 1}" cy="${ey - 1.5}" r="1.1" fill="#fff"/><circle cx="${ex + gap + 1}" cy="${ey - 1.5}" r="1.1" fill="#fff"/>`;
+    s += `<ellipse cx="${ex - gap - 5}" cy="${ey + 6}" rx="4" ry="2.5" fill="#f4a0a0" opacity=".7"/><ellipse cx="${ex + gap + 5}" cy="${ey + 6}" rx="4" ry="2.5" fill="#f4a0a0" opacity=".7"/>`;
+    s += foe
+      ? `<path d="M${ex - 4} ${ey + 9} Q${ex} ${ey + 7} ${ex + 4} ${ey + 9}" stroke="#7a3b2a" stroke-width="2.5" fill="none" stroke-linecap="round"/>`
+      : `<path d="M${ex - 5} ${ey + 7} Q${ex} ${ey + 12} ${ex + 5} ${ey + 7}" stroke="#7a3b2a" stroke-width="2.5" fill="none" stroke-linecap="round"/>`;
+  }
+  return s + '</svg>';
+}
+function beltIcon(c, w){
+  return `<svg viewBox="0 0 60 34" aria-hidden="true"${w ? ` width="${w}"` : ''}><rect x="2" y="11" width="56" height="10" rx="3" fill="${c}" stroke="rgba(0,0,0,.45)" stroke-width="1.5"/><path d="M26 19 L19 32 L25 32 L30 22 L35 32 L41 32 L34 19 Z" fill="${c}" stroke="rgba(0,0,0,.45)" stroke-width="1.5"/><rect x="24" y="8" width="12" height="15" rx="3" fill="${c}" stroke="rgba(0,0,0,.45)" stroke-width="1.5"/></svg>`;
+}
+const GOAL_SVG = '<svg viewBox="0 0 60 60" aria-hidden="true"><circle cx="30" cy="30" r="27" fill="none" stroke="#fff" stroke-width="3" stroke-dasharray="4 5"/><g transform="translate(6 8) scale(.8)">' + beltIcon('#1d1d1d').replace(/<\/?svg[^>]*>/g,'') + '</g><text x="30" y="55" text-anchor="middle" font-size="11" font-weight="800" fill="#6b4a00" font-family="M PLUS Rounded 1c, sans-serif">ゴール</text></svg>';
+
+
+// ---- おと（ファイルなし、その場で つくる） ----
+const SND = (() => {
+  let ctx = null, on = true, now = 0, buf = null, primed = false;
+  try { on = localStorage.getItem('judokun-sound') !== 'off'; } catch (e) {}
+  function unlock(){
+    if (!on) return;
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
+    try {
+      if (!ctx) { const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return; ctx = new AC(); }
+      if (ctx.state === 'suspended') ctx.resume();
+      if (!primed) { const b = ctx.createBuffer(1, 1, 22050), s = ctx.createBufferSource(); s.buffer = b; s.connect(ctx.destination); s.start(0); primed = true; }
+    } catch (e) { ctx = null; }
+  }
+  function env(g, t0, dur, vol){ g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(vol, t0 + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur); }
+  function tone(freq, dt, dur, o = {}){
+    const t0 = now + dt, osc = ctx.createOscillator(), g = ctx.createGain();
+    osc.type = o.type || 'sine'; osc.frequency.setValueAtTime(freq, t0);
+    if (o.to) osc.frequency.exponentialRampToValueAtTime(o.to, t0 + dur);
+    env(g, t0, dur, o.vol || 0.15); osc.connect(g); g.connect(ctx.destination); osc.start(t0); osc.stop(t0 + dur + 0.03);
+  }
+  function noise(dt, dur, o = {}){
+    if (!buf) { buf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate); const d = buf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+    const t0 = now + dt, s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+    s.buffer = buf; f.type = 'bandpass'; f.Q.value = o.q || 1; f.frequency.setValueAtTime(o.f || 1000, t0);
+    if (o.to) f.frequency.exponentialRampToValueAtTime(o.to, t0 + dur);
+    env(g, t0, dur, o.vol || 0.15); s.connect(f); f.connect(g); g.connect(ctx.destination); s.start(t0); s.stop(t0 + dur + 0.03);
+  }
+  const arp = (notes, gap, dur, vol) => notes.forEach((f, i) => { tone(f, i * gap, dur, {type: 'square', vol: vol * 0.6}); tone(f / 2, i * gap, dur, {type: 'triangle', vol}); });
+  const FX = {
+    card: c => { const f = {F: 660, R: 784, L: 587, T: 880}[c] || 660; tone(f, 0, 0.09, {type: 'triangle', vol: 0.16}); tone(f * 1.5, 0.05, 0.09, {type: 'triangle', vol: 0.09}); },
+    remove: () => tone(440, 0, 0.13, {type: 'triangle', vol: 0.14, to: 250}),
+    go: () => { tone(988, 0, 0.12, {type: 'square', vol: 0.06}); tone(1319, 0.13, 0.22, {type: 'square', vol: 0.06}); },
+    step: () => { tone(190, 0, 0.09, {vol: 0.25, to: 110}); noise(0, 0.06, {vol: 0.07, f: 900}); },
+    turn: d => tone(d === 'R' ? 520 : 760, 0, 0.15, {type: 'triangle', vol: 0.12, to: d === 'R' ? 760 : 520}),
+    throw: () => { noise(0, 0.35, {vol: 0.28, f: 350, to: 3200, q: 0.7}); tone(120, 0.3, 0.35, {vol: 0.4, to: 50}); noise(0.3, 0.22, {vol: 0.22, f: 220}); [784, 988, 1319].forEach((f, i) => tone(f, 0.5 + i * 0.08, 0.28, {type: 'square', vol: 0.06})); },
+    miss: () => noise(0, 0.28, {vol: 0.16, f: 2600, to: 500}),
+    bump: () => { tone(130, 0, 0.28, {vol: 0.4, to: 55}); noise(0, 0.12, {vol: 0.15, f: 300}); },
+    short: () => [523, 494, 440].forEach((f, i) => tone(f, i * 0.16, 0.2, {type: 'triangle', vol: 0.13})),
+    clear: () => { arp([523, 659, 784, 1047], 0.11, 0.2, 0.12); [523, 659, 784].forEach(f => tone(f, 0.5, 0.7, {type: 'triangle', vol: 0.09})); },
+    black: () => { arp([392, 523, 659, 784, 659, 784, 1047], 0.12, 0.2, 0.12); [523, 659, 784, 1047].forEach(f => tone(f, 0.9, 1.2, {type: 'triangle', vol: 0.08})); },
+    sparkle: () => [1047, 1319, 1568, 2093].forEach((f, i) => tone(f, i * 0.06, 0.15, {type: 'sine', vol: 0.09}))
+  };
+  function play(name, arg){
+    if (!on || !ctx || ctx.state === 'closed') return;
+    try { now = ctx.currentTime + 0.01; FX[name](arg); } catch (e) {}
+  }
+  function toggle(){ on = !on; try { localStorage.setItem('judokun-sound', on ? 'on' : 'off'); } catch (e) {} if (on) { unlock(); play('card', 'F'); } return on; }
+  for (const ev of ['touchend', 'click']) document.addEventListener(ev, unlock, true);
+  return {play, toggle, isOn: () => on};
+})();
+function renderSound(){
+  const on = SND.isOn();
+  $('snd').innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9 H7 L12 5 V19 L7 15 H3 Z" fill="currentColor"/>${on ? '<path d="M15.5 8.5 Q18 12 15.5 15.5 M18 6 Q22 12 18 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>' : '<path d="M16 9 L21 15 M21 9 L16 15" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>'}</svg>おと ${on ? 'オン' : 'オフ'}`;
+  $('snd').setAttribute('aria-pressed', on ? 'true' : 'false');
+}
+
+// ---- そうさログ（この端末の中だけに保存） ----
+const LOGKEY = 'judokun-log-v1';
+let layoutTries = 0;
+function readLog(){ try { const v = JSON.parse(localStorage.getItem(LOGKEY) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; } }
+function addLog(rec){
+  try { const l = readLog(); l.push(rec); while (l.length > 3000) l.shift(); localStorage.setItem(LOGKEY, JSON.stringify(l)); } catch (e) {}
+}
+function stamp(){
+  const d = new Date(), z = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}:${z(d.getMinutes())}:${z(d.getSeconds())}`;
+}
+const REASON_JA = {clear: 'クリア', short: 'たりない', bump: 'あいてに ぶつかる', wall: 'はしら', edge: 'たたみの そと', empty: 'カードなし'};
+function logCSV(){
+  const rows = [['日時', '種類', 'ステージ', '結果', '使った枚数', '並べた枚数', '最短', '上限', 'この配置で何回目', 'カード', '配置', '最初の向き']];
+  for (const r of readLog()) rows.push([r.t, r.k === 'run' ? 'じっこう' : 'べつの問題', r.s, r.k === 'run' ? REASON_JA[r.r] || r.r : (r.why || ''), r.u ?? '', r.n ?? '', r.b ?? '', r.lim ?? '', r.try ?? '', r.p || '', r.map || '', r.d ?? '']);
+  return 'じゅうどうくん そうさログ（カード: F=まえへ R=みぎを むく L=ひだりを むく T=なげる / 配置: S=スタート G=ゴール E=あいて #=はしら）\n' + rows.map(r => r.join(',')).join('\n');
+}
+function showRecords(){
+  const l = readLog(), runs = l.filter(r => r.k === 'run');
+  const clears = runs.filter(r => r.r === 'clear');
+  const days = new Set(l.map(r => (r.t || '').slice(0, 10))).size;
+  const per = LEVELS.map((_, i) => {
+    const rs = runs.filter(r => r.s === i + 1), cs = rs.filter(r => r.r === 'clear');
+    const fails = {}; rs.filter(r => r.r !== 'clear').forEach(r => fails[r.r] = (fails[r.r] || 0) + 1);
+    const top = Object.entries(fails).sort((a, b) => b[1] - a[1])[0];
+    const extra = cs.filter(r => r.b).map(r => r.u - r.b);
+    const avgExtra = extra.length ? (extra.reduce((a, b) => a + b, 0) / extra.length).toFixed(1) : '-';
+    return `<tr><td>${i + 1}</td><td>${rs.length}</td><td>${cs.length}</td><td>${rs.length ? Math.round(cs.length / rs.length * 100) + '%' : '-'}</td><td>${avgExtra}</td><td>${top ? REASON_JA[top[0]] : '-'}</td></tr>`;
+  }).join('');
+  openModal(`<div class="rec"><h3>きろく</h3>
+    <div class="sum"><div><b>${runs.length}</b>じっこう</div><div><b>${clears.length}</b>クリア</div><div><b>${days}</b>あそんだ日</div></div>
+    <table><thead><tr><th>面</th><th>じっこう</th><th>クリア</th><th>クリア率</th><th>よぶんな<br>枚数</th><th>多い<br>まちがい</th></tr></thead><tbody>${per}</tbody></table>
+    <p class="muted">「よぶんな枚数」は、クリアしたときに 最短より 何枚 多く使ったかの平均です。きろくは この端末の中にだけ 保存されます。</p>
+    <div class="btns"><button class="main" data-act="copylog">ログを コピー</button><button data-act="close">とじる</button><button data-act="wipe">ログを けす</button></div>
+    <div id="logout"></div></div>`);
+}
+
+// ---- state ----
+const KEY = 'judokun-progress-v1';
+let state = {stage: 0, prog: [], cleared: [false, false, false, false, false], level: null};
+const cur = () => state.level || LEVELS[state.stage];
+function newLevel(){ state.level = generate(state.stage); layoutTries = 0; }
+function loadSaved(){
+  try { const v = JSON.parse(localStorage.getItem(KEY) || 'null'); if (v && Array.isArray(v.cleared)) state.cleared = LEVELS.map((_, i) => !!v.cleared[i]); } catch (e) {}
+}
+function save(){ try { localStorage.setItem(KEY, JSON.stringify({cleared: state.cleared})); } catch (e) {} }
+const beltLevel = () => state.cleared.filter(Boolean).length;
+const unlocked = i => i === 0 || state.cleared[i - 1];
+
+const $ = id => document.getElementById(id);
+const boardEl = $('board'), progEl = $('prog'), sayEl = $('say');
+let running = false, runToken = 0, finished = false;
+let player = null, foes = [], arrowAngle = 0, curDir = 0;
+
+function say(html){ sayEl.innerHTML = html; }
+
+function renderHeader(){
+  const b = BELTS[beltLevel()];
+  $('beltbox').innerHTML = beltIcon(b.c) + `<span>いまの おび：${b.n}</span>`;
+  $('stages').innerHTML = LEVELS.map((lv, i) => {
+    const cls = ['stg', i === state.stage ? 'on' : '', unlocked(i) ? '' : 'lock', state.cleared[i] ? 'done' : ''].join(' ');
+    return `<button class="${cls}" data-s="${i}" aria-label="ステージ${i + 1}${unlocked(i) ? '' : '（まだ あそべないよ）'}"><i style="background:${BELTS[i + 1].c}"></i>${i + 1}</button>`;
+  }).join('');
+}
+
+function setPiece(el, x, y){ el.style.setProperty('--x', x); el.style.setProperty('--y', y); }
+
+function drawPlayer(){
+  const belt = BELTS[beltLevel()].c;
+  player.querySelector('.body').innerHTML = kid(curDir, belt, false) + `<div class="arrow" style="transform:rotate(${arrowAngle}deg)"><svg viewBox="0 0 20 20"><path d="M10 1 L19 15 L10 11 L1 15 Z" fill="#e5383b" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/></svg></div>`;
+}
+
+function buildBoard(){
+  const lv = cur(), p = parse(lv);
+  let cells = '';
+  for (let y = 0; y < 6; y++) for (let x = 0; x < 6; x++) {
+    const k = x + ',' + y;
+    if (p.walls.has(k)) cells += '<div class="cell wall" aria-label="はしら"></div>';
+    else if (p.goal.x === x && p.goal.y === y) cells += `<div class="cell goal" aria-label="ゴール">${GOAL_SVG}</div>`;
+    else cells += '<div class="cell"></div>';
+  }
+  boardEl.innerHTML = cells;
+  foes = p.enemies.map(e => {
+    const el = document.createElement('div');
+    el.className = 'piece foe';
+    el.innerHTML = `<div class="body">${kid(2, '#f4f4ef', true)}</div>`;
+    setPiece(el, e.x, e.y);
+    boardEl.appendChild(el);
+    return el;
+  });
+  player = document.createElement('div');
+  player.className = 'piece me';
+  player.innerHTML = '<div class="body"></div>';
+  curDir = lv.dir; arrowAngle = lv.dir * 90;
+  setPiece(player, p.start.x, p.start.y);
+  boardEl.appendChild(player);
+  drawPlayer();
+  finished = false;
+}
+
+function renderProg(activeIdx, badIdx){
+  const lv = cur();
+  let h = '';
+  for (let i = 0; i < lv.limit; i++) {
+    const c = state.prog[i];
+    if (c) {
+      const cls = ['slot', 'card', c, i === activeIdx ? 'now' : '', i === badIdx ? 'bad' : '', activeIdx != null && i < activeIdx ? 'doneStep' : ''].join(' ');
+      h += `<button class="${cls}" data-i="${i}" aria-label="${i + 1}ばんめ ${CARD[c].t}（タップで けす）"><span class="no">${i + 1}</span>${CARD[c].svg}<small>${CARD[c].s}</small></button>`;
+    } else h += `<div class="slot">${i + 1}</div>`;
+  }
+  progEl.innerHTML = h;
+  $('count').textContent = `${state.prog.length} / ${lv.limit} まい`;
+  const full = state.prog.length >= lv.limit;
+  document.querySelectorAll('.cardbtn').forEach(b => b.disabled = running || full);
+  $('back').disabled = $('clear').disabled = running || !state.prog.length;
+  $('go').disabled = running;
+  $('newq').disabled = running;
+  hot();
+}
+
+function intro(){
+  const lv = cur();
+  say(`<b>ステージ${state.stage + 1}「${lv.title}」</b><br>${lv.hint}`);
+}
+
+function selectStage(i){
+  if (running || !unlocked(i)) { if (!unlocked(i)) say('まえの ステージを クリアすると あそべるよ。'); return; }
+  state.stage = i; state.prog = []; newLevel();
+  closeModal(); renderHeader(); buildBoard(); renderProg(); intro();
+}
+
+function resetBoard(){ runToken++; running = false; buildBoard(); renderProg(); }
+
+function edit(fn){
+  if (running) return;
+  if (finished) buildBoard();
+  fn(); renderProg();
+}
+
+const wait = ms => new Promise(r => setTimeout(r, ms));
+function popText(el, text){
+  const p = document.createElement('div'); p.className = 'pop'; p.textContent = text;
+  el.appendChild(p); setTimeout(() => p.remove(), 1000);
+}
+function bump(el, cls){ el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); }
+
+async function run(){
+  if (running) return;
+  const lv = cur();
+  buildBoard();
+  const res = simulate(lv, state.prog);
+  if (res.reason === 'empty') { say(FAIL.empty); return; }
+  running = true; const token = ++runToken;
+  renderProg(0); SND.play('go');
+  say('じっこう ちゅう…');
+  await wait(350);
+  for (const st of res.steps) {
+    if (token !== runToken) return;
+    renderProg(st.i, st.type === 'fail' ? st.i : null);
+    if (st.type === 'turn') {
+      arrowAngle += st.turn === 'R' ? 90 : -90; curDir = st.d; drawPlayer(); SND.play('turn', st.turn);
+    } else if (st.type === 'move') {
+      setPiece(player, st.x, st.y); SND.play('step');
+    } else if (st.type === 'throw') {
+      const f = foes[st.enemy]; bump(player, 'hop'); f.classList.add('thrown'); popText(player, 'いっぽん！'); SND.play('throw');
+    } else if (st.type === 'miss') {
+      bump(player, 'hop'); popText(player, 'すかっ'); SND.play('miss');
+    } else if (st.type === 'fail') {
+      bump(player, 'shake'); popText(player, st.reason === 'bump' ? 'ドン！' : 'ゴツン！'); SND.play('bump');
+    }
+    await wait(st.type === 'throw' ? 900 : 620);
+  }
+  if (token !== runToken) return;
+  layoutTries++;
+  addLog({k: 'run', t: stamp(), s: state.stage + 1, r: res.reason, u: res.ok ? res.used : null, n: state.prog.length, b: window.JudoLogic.solve(lv, true), lim: lv.limit, try: layoutTries, p: state.prog.join(''), map: lv.map.join('/'), d: lv.dir});
+  if (res.ok) { await celebrate(); if (token !== runToken) return; }
+  running = false; finished = true;
+  const last = res.steps.length ? res.steps[res.steps.length - 1].i : null;
+  renderProg(res.ok ? null : last + 1, res.ok ? null : (res.reason === 'short' ? null : last));
+  if (res.ok) win(res); else lose(res.reason);
+}
+
+
+async function celebrate(){
+  const fx = document.createElement('div'); fx.className = 'fx';
+  const cols = ['#e5383b', '#ffcc2e', '#2f74d0', '#2a9d55', '#ea7b16', '#ffffff', BELTS[Math.min(beltLevel() + (state.cleared[state.stage] ? 0 : 1), 5)].c];
+  let h = '';
+  for (let k = 0; k < 46; k++) h += `<i style="--l:${Math.random() * 100}%;--c:${cols[k % cols.length]};--d:${1.2 + Math.random() * 1.1}s;--w:${Math.random() * .5}s;--dx:${(Math.random() - .5) * 120}px;--r:${(Math.random() - .5) * 1080}deg"></i>`;
+  for (let k = 0; k < 8; k++) h += `<b style="--x:${10 + Math.random() * 80}%;--y:${10 + Math.random() * 70}%;--w:${k * .12}s"></b>`;
+  h += '<div class="banner">やったー！</div>';
+  fx.innerHTML = h; boardEl.appendChild(fx);
+  player.classList.add('win');
+  boardEl.querySelector('.cell.goal')?.classList.add('lit');
+  await wait(1700);
+  fx.remove(); player.classList.remove('win');
+}
+
+function win(res){
+  const i = state.stage, first = !state.cleared[i];
+  state.cleared[i] = true; save();
+  const lvl = beltLevel(), b = BELTS[lvl];
+  renderHeader(); drawPlayer();
+  const extra = res.used < state.prog.length ? `<br><small>（のこりの ${state.prog.length - res.used}まいは つかわなかったよ）</small>` : '';
+  const last = i === LEVELS.length - 1;
+  say(`<b>クリア！</b> ${res.used}まいの カードで ゴールできた。`);
+  const title = last && lvl === LEVELS.length ? 'くろおび ごうかく！' : 'クリア！';
+  SND.play(title === 'クリア！' ? 'clear' : 'black');
+  const msg = first ? `おびが <b style="color:${b.c === '#f4f4ef' ? '#999' : b.c}">${b.n}</b> に なった！` : 'また クリアできたね！';
+  openModal(`<div class="big">${kid(2, b.c, false).replace('class="kid"', '')}</div><h3>${title}</h3><p>${msg}${extra}</p><div class="btns">${last ? '' : '<button class="main" data-act="next">つぎの ステージへ</button>'}<button${last ? ' class="main"' : ''} data-act="again">べつの もんだいで もういちど</button>${last ? '<button data-act="home">ステージ1から あそぶ</button>' : ''}</div>`);
+}
+function lose(reason){
+  say(FAIL[reason]);
+  if (reason === 'short') SND.play('short');
+  openModal(`<h3>${reason === 'short' ? 'おしい！' : 'あっ！'}</h3><p>${FAIL[reason]}</p><div class="btns"><button class="main" data-act="fix">カードを なおす</button><button data-act="new">べつの もんだいに する</button></div>`);
+}
+function openModal(html){ $('box').innerHTML = html; $('modal').classList.add('show'); const b = $('box').querySelector('button'); if (b) b.focus(); }
+function closeModal(){ $('modal').classList.remove('show'); }
+
+$('modal').addEventListener('click', e => {
+  const act = e.target.closest('button')?.dataset.act;
+  if (!act) return;
+  closeModal();
+  if (act === 'next') selectStage(state.stage + 1);
+  else if (act === 'home') selectStage(0);
+  else if (act === 'again') newProblem('クリア後');
+  else if (act === 'new') newProblem('しっぱい後');
+  else if (act === 'copylog') copyLog(e.target);
+  else if (act === 'wipe') { if (e.target.dataset.sure) { try { localStorage.removeItem(LOGKEY); } catch (er) {} showRecords(); } else { e.target.dataset.sure = '1'; e.target.textContent = 'もう一度 おすと けします'; $('modal').classList.add('show'); } }
+  else if (act === 'close') {}
+  else if (act === 'fix') { resetBoard(); say('どこを なおせば いいかな？ ならべた カードを タップで けせるよ。'); }
+});
+$('stages').addEventListener('click', e => { const b = e.target.closest('[data-s]'); if (b) selectStage(+b.dataset.s); });
+$('cards').innerHTML = 'FRLT'.split('').map(c => `<button class="cardbtn ${c}" data-c="${c}">${CARD[c].svg}${CARD[c].t}</button>`).join('');
+$('cards').addEventListener('click', e => {
+  const b = e.target.closest('[data-c]'); if (!b || b.disabled) return;
+  if (running || state.prog.length >= cur().limit) return;
+  SND.play('card', b.dataset.c);
+  edit(() => { state.prog.push(b.dataset.c); });
+});
+progEl.addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (b && !running) { SND.play('remove'); edit(() => state.prog.splice(+b.dataset.i, 1)); } });
+$('back').addEventListener('click', () => { if (!running) SND.play('remove'); edit(() => state.prog.pop()); });
+$('clear').addEventListener('click', () => { if (!running) SND.play('remove'); edit(() => { state.prog = []; }); });
+$('snd').addEventListener('click', () => { SND.toggle(); renderSound(); });
+$('go').addEventListener('click', run);
+$('newq').addEventListener('click', () => { if (!running) newProblem('ボタン'); });
+$('recbtn').addEventListener('click', () => { if (!running) showRecords(); });
+async function copyLog(btn){
+  const text = logCSV();
+  $('modal').classList.add('show');
+  try { await navigator.clipboard.writeText(text); btn.textContent = 'コピーしました'; }
+  catch (e) { $('logout').innerHTML = '<p class="muted">コピーできなかったので、下の文を 長おしして コピーしてください。</p><textarea readonly></textarea>'; const ta = $('logout').querySelector('textarea'); ta.value = text; ta.focus(); ta.select(); }
+}
+function newProblem(why){ if (why) addLog({k: 'new', t: stamp(), s: state.stage + 1, why, try: layoutTries}); SND.play('sparkle'); closeModal(); runToken++; running = false; state.prog = []; newLevel(); buildBoard(); renderProg(); say(`<b>あたらしい もんだい！</b> ${cur().hint}`); }
+
+function hot(){ window.claude?.hot?.snapshot?.(() => ({stage: state.stage, prog: state.prog.slice(), cleared: state.cleared.slice(), level: state.level})); }
+function start(d){
+  loadSaved();
+  if (d && Array.isArray(d.cleared)) d.cleared.forEach((v, i) => { if (v) state.cleared[i] = true; });
+  if (d && Number.isInteger(d.stage) && d.stage >= 0 && d.stage < LEVELS.length && unlocked(d.stage)) state.stage = d.stage;
+  const okLv = v => v && Array.isArray(v.map) && v.map.length === 6 && v.map.every(r => typeof r === 'string' && r.length === 6 && /^[.#ESG]+$/.test(r)) && v.map.join('').split('S').length === 2 && v.map.join('').split('G').length === 2 && Number.isInteger(v.dir) && v.dir >= 0 && v.dir < 4 && Number.isInteger(v.limit) && v.limit > 0 && v.limit <= 24;
+  if (d && okLv(d.level) && d.stage === state.stage) state.level = {...LEVELS[state.stage], map: d.level.map, dir: d.level.dir, limit: d.level.limit}; else newLevel();
+  if (d && Array.isArray(d.prog)) state.prog = d.prog.filter(c => 'FRLT'.includes(c)).slice(0, cur().limit);
+  renderHeader(); renderSound(); buildBoard(); renderProg(); intro();
+}
+window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
+}
+</script>
+</body>
+</html>
