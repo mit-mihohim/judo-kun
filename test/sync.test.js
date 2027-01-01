@@ -1,0 +1,171 @@
+// ログの送信: たまる、saved / rejected だけ消える、失敗では消えない、オフラインでも遊べる
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { openGame, sleep } = require('./helpers/game.js');
+const { loadGas } = require('./helpers/gas.js');
+
+const LOG = 'judokun-log-v1', OUTBOX = 'judokun-outbox-v1', DEVICE = 'judokun-device-v1';
+const URL = 'https://script.test/exec', TOKEN = 'test-token';
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+const queue = n => Array.from({ length: n }, (_, i) => ({ id: `q${i}`, k: 'run' }));
+const ids = g => (g.stored(OUTBOX) || []).map(r => r.id);
+const answer = body => ({ ok: true, json: async () => body });
+
+// 呼ばれた内容を残し、handler の返す応答を返す fetch
+function mockFetch(handler) {
+  const calls = [];
+  const fetch = async (url, init) => {
+    const body = JSON.parse(init.body);
+    calls.push({ url, init, body });
+    return handler(body.records, calls.length);
+  };
+  return { calls, fetch };
+}
+const saveAll = records => answer({ ok: true, saved: records.map(r => r.id), rejected: [] });
+
+test('URL が空なら送らず、送信待ちにたまる', async () => {
+  const { calls, fetch } = mockFetch(saveAll);
+  const g = await openGame({ fetch });
+  await g.run('L');
+  g.click('[data-act=new]');
+  assert.equal(calls.length, 0);
+  const waiting = g.stored(OUTBOX);
+  assert.deepEqual(waiting.map(r => r.k), ['run', 'new']);
+  assert.deepEqual(waiting, g.stored(LOG), '端末のログと同じ内容');
+  for (const r of waiting) { assert.match(r.id, UUID); assert.match(r.device, UUID); }
+  assert.notEqual(waiting[0].id, waiting[1].id);
+  assert.equal(waiting[0].device, waiting[1].device);
+  assert.equal(waiting[0].device, g.w.localStorage.getItem(DEVICE));
+  g.close();
+});
+
+test('実行すると送り、受け取られた分だけ消える', async () => {
+  const { calls, fetch } = mockFetch(saveAll);
+  const g = await openGame({ url: URL, token: TOKEN, fetch });
+  assert.equal(calls.length, 0, '送るものが無ければ送らない');
+  await g.run('L');
+  await g.until(() => ids(g).length === 0, '送信待ちが空になる');
+  assert.equal(calls.length, 1);
+  const { url, init, body } = calls[0];
+  assert.equal(url, URL);
+  assert.equal(init.method, 'POST');
+  assert.match(init.headers['Content-Type'], /^text\/plain/);
+  assert.equal(init.mode, undefined, 'no-cors を使わない');
+  assert.equal(body.token, TOKEN);
+  assert.deepEqual(body.records, g.stored(LOG));
+  g.close();
+});
+
+test('saved と rejected に入っていた id だけを消す。起動時と online で送り、1回50件まで', async () => {
+  const { calls, fetch } = mockFetch((records, n) => answer(n === 1 ? { ok: true, saved: ['q0', 'q55'], rejected: ['q2', null] } : { ok: true, saved: [], rejected: [] }));
+  const g = await openGame({ url: URL, fetch, storage: { [OUTBOX]: queue(60) } });
+  await g.until(() => ids(g).length === 58, '2件だけ消える');
+  assert.equal(calls[0].body.records.length, 50);
+  assert.deepEqual(ids(g).slice(0, 3), ['q1', 'q3', 'q4']);
+  assert.ok(ids(g).includes('q55'), '送っていない id は消さない');
+  g.w.dispatchEvent(new g.w.Event('online'));
+  await g.until(() => calls.length === 2, 'online で送る');
+  await sleep(30);
+  assert.equal(calls.length, 2, '勝手に送り続けない');
+  assert.equal(ids(g).length, 58);
+  g.close();
+});
+
+const failures = {
+  '通信失敗': () => { throw new TypeError('Failed to fetch'); },
+  'HTTP エラー': records => ({ ...saveAll(records), ok: false, status: 500 }),
+  'エラー応答': records => answer({ ok: false, saved: records.map(r => r.id), rejected: [], error: 'busy' }),
+  '読めない応答': () => ({ ok: true, json: async () => JSON.parse('<html>') }),
+  '形の違う応答': () => answer({ ok: true, saved: 'q0' }),
+  '空の応答': () => answer(null)
+};
+for (const [name, handler] of Object.entries(failures)) test(`${name}では消えず、画面も変わらない`, async () => {
+  const { calls, fetch } = mockFetch(handler);
+  const g = await openGame({ url: URL, fetch, storage: { [OUTBOX]: queue(3) } });
+  await g.until(() => calls.length === 1, '起動時に送る');
+  await sleep(20);
+  assert.deepEqual(ids(g), ['q0', 'q1', 'q2']);
+  await g.run('L');
+  assert.equal(g.d.querySelector('#box h3').textContent, 'おしい！');
+  await g.until(() => calls.length === 2, '次の実行でまた送る');
+  await sleep(20);
+  assert.equal(ids(g).length, 4);
+  assert.deepEqual(g.errors, []);
+  g.close();
+});
+
+test('同時に2つ送らず、送信中に増えた分は消さずに続けて送る', async () => {
+  let release, active = 0, most = 0;
+  const { calls, fetch } = mockFetch(async (records, n) => {
+    most = Math.max(most, ++active);
+    if (n === 1) await new Promise(r => { release = r; });
+    active--;
+    return saveAll(records);
+  });
+  const g = await openGame({ url: URL, fetch, storage: { [OUTBOX]: queue(1) } });
+  await g.until(() => release, '1回目の送信が始まる');
+  await g.run('L');
+  assert.equal(calls.length, 1);
+  assert.equal(ids(g).length, 2);
+  release();
+  await g.until(() => ids(g).length === 0, '残りも送られる');
+  assert.equal(calls.length, 2);
+  assert.deepEqual(calls[1].body.records.map(r => r.k), ['run']);
+  assert.match(calls[1].body.records[0].id, UUID);
+  assert.equal(most, 1);
+  g.close();
+});
+
+test('返事が来ない送信は打ち切り、次の機会にまた送る', async () => {
+  const { calls, fetch } = mockFetch(saveAll);
+  const hang = (url, init) => calls.length ? fetch(url, init) : new Promise((_, reject) => {
+    calls.push('hang');
+    init.signal.addEventListener('abort', () => reject(new Error('aborted')));
+  });
+  const g = await openGame({ url: URL, fetch: hang, storage: { [OUTBOX]: queue(1) } });
+  await sleep(1700); // 30秒の 1/20 より長く待つ
+  assert.deepEqual(ids(g), ['q0']);
+  g.w.dispatchEvent(new g.w.Event('online'));
+  await g.until(() => ids(g).length === 0, '送り直せる');
+  g.close();
+});
+
+test('送信待ちは3000件まで。古い順に捨てる', async () => {
+  const g = await openGame({ storage: { [OUTBOX]: queue(3000) } });
+  await g.run('L');
+  const left = ids(g);
+  assert.equal(left.length, 3000);
+  assert.equal(left[0], 'q1');
+  assert.match(left[2999], UUID);
+  g.close();
+});
+
+test('オフラインのまま5面遊べて、つながると受け口まで届く', async () => {
+  const gas = loadGas({ token: TOKEN });
+  let online = false;
+  const g = await openGame({
+    url: URL, token: TOKEN,
+    fetch: async (url, init) => {
+      if (!online) throw new TypeError('Failed to fetch');
+      return { ok: true, json: async () => gas.post(init.body) };
+    }
+  });
+  await g.run('L');
+  g.click('[data-act=new]');
+  for (let s = 0; s < 5; s++) {
+    await g.clearStage();
+    g.click(s === 4 ? '[data-act=again]' : '[data-act=next]');
+  }
+  assert.match(g.$('beltbox').textContent, /くろ$/);
+  g.click(g.$('newq'));
+  const waiting = ids(g);
+  assert.equal(waiting.length, 9, '実行6回と、べつの問題3回');
+  assert.equal(gas.rows().length, 0);
+
+  online = true;
+  g.w.dispatchEvent(new g.w.Event('online'));
+  await g.until(() => ids(g).length === 0, '全部届く');
+  assert.deepEqual(gas.rows().map(r => r[13]), waiting, 'ゲームが作る記録は、すべて受け口の検証を通る');
+  assert.deepEqual(g.errors, []);
+  g.close();
+});
