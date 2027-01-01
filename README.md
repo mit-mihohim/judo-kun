@@ -77,6 +77,8 @@ URL と合言葉は公開しない値なので、このリポジトリのファ�
 | `logic.js` | 盤面の解析、実行、最短手数の探索、ランダム生成 |
 | `index.html` | `template.html` と `logic.js` から作る完成品。直接は直さない |
 | `build.js` | `index.html` を作る |
+| `fonts/` | 同梱するフォント（M PLUS Rounded 1c の3つの太さ。ページに出てくる文字だけ）と、そのライセンス文 `OFL.txt` |
+| `make-fonts.js` | 元のフォントから `fonts/` の woff2 を作る |
 | `sw.js` | ページ一式を保存して、圏外でも開けるようにする |
 | `manifest.webmanifest`、`icons/` | ホーム画面に追加したときの設定とアイコン |
 | `gas/Code.gs` | 記録の受け口（Google Apps Script） |
@@ -90,13 +92,23 @@ Node.js 22 以上を使います。
 |---|---|
 | `npm install` | 最初の1回 |
 | `npm run build` | `template.html` か `logic.js` を直したあと |
+| `npm run fonts -- <元のフォントのフォルダ>` | 画面の文に新しい文字を足し、`npm run build` をしたあと。下の「フォントを作り直す」 |
 | `npm test` | 直したあと。全部のテストが動き、1つでも失敗すると異常終了する |
+
+### フォントを作り直す
+
+元のフォント（TTF）は大きいため、このリポジトリには入れません。
+
+1. `make-fonts.js` の先頭に書いた取得元から、`MPLUSRounded1c-Medium.ttf`・`MPLUSRounded1c-Bold.ttf`・`MPLUSRounded1c-ExtraBold.ttf` を1つのフォルダに置く
+2. `npm run build` のあとに `npm run fonts -- <そのフォルダ>` を実行する（版が違うファイルは、エラーで止まる）
+3. `sw.js` の `CACHE` の番号を1つ上げる
 
 ## 困ったとき
 
 | 症状 | 原因 | 直し方 |
 |---|---|---|
 | 「index.html は template.html と logic.js から作ったもの」のテストが落ちる | ビルドしていない、または `index.html` を直接直した | 直したい内容を `template.html` か `logic.js` に入れ、`npm run build` を実行する |
+| 「ページの文字は、すべて同梱のフォントに入っている」のテストが落ちる | 新しい文字を足した（コメントの文字も数える） | 「フォントを作り直す」を行う |
 | 足したファイルが、圏外で読み込めない | Service Worker の保存対象に入っていない | `sw.js` の `FILES` に足す |
 | 「せってい ずみ」なのに、シートに行が増えない | 設定コードの写しまちがい（形が合えば保存される） | 設定コードを作り直し、「きろく」で入れ直す |
 | 直した内容が端末に出ない | 圏外、または5秒以内に応答が無く、保存した版が出ている | 通信できる場所で開き直す |

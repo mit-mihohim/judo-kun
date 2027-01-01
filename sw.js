@@ -1,11 +1,12 @@
 // ページ一式を保存して、圏外でも開けるようにする。
 // つながっているときは新しい版を優先し、取れないときだけ保存した版を使う。
 const PREFIX = 'judokun-';
-const CACHE = PREFIX + 'pages-v1';
+const CACHE = PREFIX + 'pages-v2';
 const TIMEOUT = 5000; // 電波が弱いとき、これ以上は待たずに保存した版を出す
 const PAGE = new URL('./index.html', self.location).href;
 const ROOT = new URL('./', self.location).href;
-const FILES = ['./index.html', './manifest.webmanifest', './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png']
+const FILES = ['./index.html', './manifest.webmanifest', './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png',
+  './fonts/MPLUSRounded1c-Medium.woff2', './fonts/MPLUSRounded1c-Bold.woff2', './fonts/MPLUSRounded1c-ExtraBold.woff2', './fonts/OFL.txt']
   .map(f => new URL(f, self.location).href);
 
 self.addEventListener('install', e => {

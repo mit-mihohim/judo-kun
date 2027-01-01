@@ -5,12 +5,14 @@
   "description": "じゅうどうくん プログラミング道場",
   "scripts": {
     "build": "node build.js",
+    "fonts": "node make-fonts.js",
     "test": "node --test \"test/*.test.js\""
   },
   "engines": {
     "node": ">=22"
   },
   "devDependencies": {
-    "jsdom": "^24.1.3"
+    "jsdom": "^24.1.3",
+    "subset-font": "2.10.0"
   }
 }
