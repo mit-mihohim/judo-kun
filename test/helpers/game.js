@@ -8,22 +8,14 @@ const { findProg } = require('./find-prog.js');
 const SPEED = 20; // アニメーションの待ち時間を 1/20 にする
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-function readHtml(url, token) {
-  let html = fs.readFileSync(path.join(__dirname, '../../index.html'), 'utf8');
-  // 本物の送り先が書いてあっても、テストからは決して送らない
-  for (const [name, value] of [['SYNC_URL', url], ['SYNC_TOKEN', token]]) {
-    const re = new RegExp(`const ${name} = '[^']*'`, 'g');
-    assert.equal(html.match(re)?.length, 1, `${name} の定義が1つある`);
-    html = html.replace(re, () => `const ${name} = '${value}'`);
-  }
-  return html;
-}
+const readHtml = () => fs.readFileSync(path.join(__dirname, '../../index.html'), 'utf8');
 
-async function openGame({ url = '', token = '', fetch, storage = {} } = {}) {
+// sync は設定コード。jsdom に fetch は無いので、fetch を渡さなければどこにも送れない
+async function openGame({ sync, fetch, storage = {} } = {}) {
   const errors = [];
   const virtualConsole = new VirtualConsole();
   virtualConsole.on('jsdomError', e => errors.push(e.detail?.message || e.message));
-  const dom = new JSDOM(readHtml(url, token), {
+  const dom = new JSDOM(readHtml(), {
     runScripts: 'dangerously', pretendToBeVisual: true, url: 'https://example.test/', virtualConsole,
     beforeParse(w) {
       const setTimer = w.setTimeout.bind(w);
@@ -31,6 +23,7 @@ async function openGame({ url = '', token = '', fetch, storage = {} } = {}) {
       w.addEventListener('unhandledrejection', e => errors.push(String(e.reason)));
       if (fetch) w.fetch = fetch;
       for (const [k, v] of Object.entries(storage)) w.localStorage.setItem(k, JSON.stringify(v));
+      if (sync !== undefined) w.localStorage.setItem('judokun-sync-v1', sync);
     }
   });
   const w = dom.window, d = w.document;

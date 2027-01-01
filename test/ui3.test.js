@@ -27,7 +27,7 @@ test('演出とログと「きろく」画面', async () => {
   g.click(g.$('recbtn'));
   assert.equal(g.d.querySelector('.rec .sum').textContent, '2じっこう1クリア1あそんだ日');
   assert.deepEqual([...g.d.querySelector('.rec tbody tr').children].map(c => c.textContent), ['1', '2', '1', '50%', '0.0', 'たりない']);
-  assert.match(g.d.querySelector('.rec').textContent, /作った人へも 送ります/);
+  assert.match(g.d.querySelector('.rec').textContent, /「せってい」を した 端末からだけ、.*作った人へも 送ります/);
 
   // jsdom にはクリップボードが無いので、手でコピーする欄が出る
   g.click('[data-act=copylog]');
