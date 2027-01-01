@@ -56,18 +56,46 @@ test('実行すると送り、受け取られた分だけ消える', async () =>
   g.close();
 });
 
-test('saved と rejected に入っていた id だけを消す。起動時と online で送り、1回50件まで', async () => {
+test('saved と rejected に入っていた id だけを消す。1件も減らない応答なら止まり、online でまた送る', async () => {
   const { calls, fetch } = mockFetch((records, n) => answer(n === 1 ? { ok: true, saved: ['q0', 'q55'], rejected: ['q2', null] } : { ok: true, saved: [], rejected: [] }));
   const g = await openGame({ url: URL, fetch, storage: { [OUTBOX]: queue(60) } });
-  await g.until(() => ids(g).length === 58, '2件だけ消える');
-  assert.equal(calls[0].body.records.length, 50);
+  await g.until(() => calls.length === 2, '減ったので、続けて送る');
+  await sleep(50);
+  assert.equal(calls.length, 2, '減らなければ、送り続けない');
+  assert.equal(ids(g).length, 58);
   assert.deepEqual(ids(g).slice(0, 3), ['q1', 'q3', 'q4']);
   assert.ok(ids(g).includes('q55'), '送っていない id は消さない');
   g.w.dispatchEvent(new g.w.Event('online'));
-  await g.until(() => calls.length === 2, 'online で送る');
-  await sleep(30);
-  assert.equal(calls.length, 2, '勝手に送り続けない');
+  await g.until(() => calls.length === 3, 'online で送る');
+  await sleep(50);
+  assert.equal(calls.length, 3);
   assert.equal(ids(g).length, 58);
+  g.close();
+});
+
+test('51件以上たまっていても、50件ずつ古い順に、空になるまで送る', async () => {
+  const { calls, fetch } = mockFetch(saveAll);
+  const g = await openGame({ url: URL, fetch, storage: { [OUTBOX]: queue(120) } });
+  await g.until(() => ids(g).length === 0, '1回のきっかけで空になる');
+  await sleep(30);
+  assert.deepEqual(calls.map(c => c.body.records.length), [50, 50, 20]);
+  assert.deepEqual(calls.flatMap(c => c.body.records.map(r => r.id)), queue(120).map(r => r.id));
+  g.close();
+});
+
+test('続けて送る途中で失敗したら止まり、残りは次のきっかけで送る', async () => {
+  const { calls, fetch } = mockFetch((records, n) => {
+    if (n === 2) throw new TypeError('Failed to fetch');
+    return saveAll(records);
+  });
+  const g = await openGame({ url: URL, fetch, storage: { [OUTBOX]: queue(120) } });
+  await g.until(() => calls.length === 2, '2回目まで送る');
+  await sleep(50);
+  assert.equal(calls.length, 2, '失敗したら止まる');
+  assert.deepEqual(ids(g), queue(120).slice(50).map(r => r.id), '残りは消えない');
+  g.w.dispatchEvent(new g.w.Event('online'));
+  await g.until(() => ids(g).length === 0, '残りも送られる');
+  assert.deepEqual(calls.slice(2).map(c => c.body.records.length), [50, 20]);
   g.close();
 });
 

@@ -453,25 +453,32 @@ function deviceId(){
 }
 function readOutbox(){ try { const v = JSON.parse(localStorage.getItem(OUTBOXKEY) || '[]'); return Array.isArray(v) ? v.filter(r => r && typeof r.id === 'string') : []; } catch (e) { return []; } }
 function writeOutbox(l){ localStorage.setItem(OUTBOXKEY, JSON.stringify(l)); }
-let sending = false, sendAgain = false;
-async function sendLog(){
-  if (!SYNC_URL) return;
-  if (sending) { sendAgain = true; return; }
+// 古い順に SEND_MAX 件を送り、受け口が受け取った分を消す。1件でも消せたら true
+async function sendBatch(){
   const records = readOutbox().slice(0, SEND_MAX);
-  if (!records.length) return;
-  sending = true;
+  if (!records.length) return false;
   const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), SEND_TIMEOUT);
   try {
     const res = await fetch(SYNC_URL, {method: 'POST', headers: {'Content-Type': 'text/plain;charset=utf-8'}, credentials: 'omit', signal: ctl.signal, body: JSON.stringify({token: SYNC_TOKEN, records})});
     const ans = res.ok ? await res.json() : null;
-    if (ans && ans.ok === true) {
-      const done = new Set([ans.saved, ans.rejected].filter(Array.isArray).flat());
-      const sent = new Set(records.map(r => r.id).filter(id => done.has(id)));
-      // 送っているあいだに 増えた分を 消さないよう、読み直してから 消す
-      if (sent.size) writeOutbox(readOutbox().filter(r => !sent.has(r.id)));
-    }
-  } catch (e) {}
-  clearTimeout(timer); sending = false;
+    if (!ans || ans.ok !== true) return false;
+    const done = new Set([ans.saved, ans.rejected].filter(Array.isArray).flat());
+    const sent = new Set(records.map(r => r.id).filter(id => done.has(id)));
+    // 送っているあいだに 増えた分を 消さないよう、読み直してから 消す
+    if (sent.size) writeOutbox(readOutbox().filter(r => !sent.has(r.id)));
+    return sent.size > 0;
+  } catch (e) { return false; }
+  finally { clearTimeout(timer); }
+}
+let sending = false, sendAgain = false;
+async function sendLog(){
+  if (!SYNC_URL) return;
+  if (sending) { sendAgain = true; return; }
+  sending = true;
+  // 空になるまで続ける。失敗したときと、1件も減らなかったときは止める（送り続けないため）
+  while (await sendBatch());
+  sending = false;
+  // 送信中にきた きっかけの分。失敗で止まったあとでも、もう1回だけ送る
   if (sendAgain) { sendAgain = false; sendLog(); }
 }
 window.addEventListener('online', sendLog);
