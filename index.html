@@ -115,6 +115,11 @@ h1 small{display:block;font-size:15px;font-weight:500;opacity:.85;margin-top:4px
 .rec .sum div{background:#f4efe1;border-radius:12px;padding:8px;text-align:center;font-size:13px;font-weight:700}
 .rec .sum b{display:block;font-size:26px;color:var(--red)}
 .rec textarea{width:100%;height:120px;font-size:12px;margin-top:6px;border-radius:10px;border:2px solid #d8cfb5;padding:6px}
+.rec .sync{margin-top:14px;border-top:1px solid #e4ddc8;padding-top:10px}
+.rec .sync p{margin:0 0 6px;font-size:15px}
+.rec .sync div{display:flex;gap:8px}
+.rec .sync input{flex:1;min-width:0;font-size:16px;border-radius:10px;border:2px solid #d8cfb5;padding:6px 10px}
+.rec .sync button{min-height:48px;font-size:16px;padding:0 16px}
 .rec .muted{font-size:13px;color:#777;font-weight:500;margin:4px 0}
 @media (prefers-reduced-motion:reduce){*{animation-duration:.01s!important;transition-duration:.01s!important}}
 </style>
@@ -432,8 +437,8 @@ function addLog(rec){
 }
 
 // ---- ログの送信（失敗しても ゲームは止めず、画面にも出さない） ----
-const SYNC_URL = '';   // Apps Script のウェブアプリの URL。空なら送らない
-const SYNC_TOKEN = ''; // Apps Script の TOKEN と同じ値
+const SYNCKEY = 'judokun-sync-v1'; // 設定コード「送り先の URL#合言葉」。端末ごとに「きろく」画面で入れる
+const SYNC_CODE = /^(https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec)#([0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12})$/;
 const OUTBOXKEY = 'judokun-outbox-v1', DEVICEKEY = 'judokun-device-v1';
 const OUTBOX_MAX = 3000, SEND_MAX = 50, SEND_TIMEOUT = 30000;
 function randomId(){
@@ -451,27 +456,37 @@ function deviceId(){
   }
   return device;
 }
+function parseSync(code){ const m = SYNC_CODE.exec((code || '').trim()); return m && {url: m[1], token: m[2]}; }
+function readSync(){ try { return parseSync(localStorage.getItem(SYNCKEY)); } catch (e) { return null; } }
 function readOutbox(){ try { const v = JSON.parse(localStorage.getItem(OUTBOXKEY) || '[]'); return Array.isArray(v) ? v.filter(r => r && typeof r.id === 'string') : []; } catch (e) { return []; } }
 function writeOutbox(l){ localStorage.setItem(OUTBOXKEY, JSON.stringify(l)); }
-let sending = false, sendAgain = false;
-async function sendLog(){
-  if (!SYNC_URL) return;
-  if (sending) { sendAgain = true; return; }
+// 古い順に SEND_MAX 件を送り、受け口が受け取った分を消す。1件でも消せたら true
+async function sendBatch(){
+  const sync = readSync();
+  if (!sync) return false; // 設定が無い端末からは 送らない
   const records = readOutbox().slice(0, SEND_MAX);
-  if (!records.length) return;
-  sending = true;
+  if (!records.length) return false;
   const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), SEND_TIMEOUT);
   try {
-    const res = await fetch(SYNC_URL, {method: 'POST', headers: {'Content-Type': 'text/plain;charset=utf-8'}, credentials: 'omit', signal: ctl.signal, body: JSON.stringify({token: SYNC_TOKEN, records})});
+    const res = await fetch(sync.url, {method: 'POST', headers: {'Content-Type': 'text/plain;charset=utf-8'}, credentials: 'omit', signal: ctl.signal, body: JSON.stringify({token: sync.token, records})});
     const ans = res.ok ? await res.json() : null;
-    if (ans && ans.ok === true) {
-      const done = new Set([ans.saved, ans.rejected].filter(Array.isArray).flat());
-      const sent = new Set(records.map(r => r.id).filter(id => done.has(id)));
-      // 送っているあいだに 増えた分を 消さないよう、読み直してから 消す
-      if (sent.size) writeOutbox(readOutbox().filter(r => !sent.has(r.id)));
-    }
-  } catch (e) {}
-  clearTimeout(timer); sending = false;
+    if (!ans || ans.ok !== true) return false;
+    const done = new Set([ans.saved, ans.rejected].filter(Array.isArray).flat());
+    const sent = new Set(records.map(r => r.id).filter(id => done.has(id)));
+    // 送っているあいだに 増えた分を 消さないよう、読み直してから 消す
+    if (sent.size) writeOutbox(readOutbox().filter(r => !sent.has(r.id)));
+    return sent.size > 0;
+  } catch (e) { return false; }
+  finally { clearTimeout(timer); }
+}
+let sending = false, sendAgain = false;
+async function sendLog(){
+  if (sending) { sendAgain = true; return; }
+  sending = true;
+  // 空になるまで続ける。失敗したときと、1件も減らなかったときは止める（送り続けないため）
+  while (await sendBatch());
+  sending = false;
+  // 送信中にきた きっかけの分。失敗で止まったあとでも、もう1回だけ送る
   if (sendAgain) { sendAgain = false; sendLog(); }
 }
 window.addEventListener('online', sendLog);
@@ -485,7 +500,14 @@ function logCSV(){
   for (const r of readLog()) rows.push([r.t, r.k === 'run' ? 'じっこう' : 'べつの問題', r.s, r.k === 'run' ? REASON_JA[r.r] || r.r : (r.why || ''), r.u ?? '', r.n ?? '', r.b ?? '', r.lim ?? '', r.try ?? '', r.p || '', r.map || '', r.d ?? '', r.id || '', r.device || '']);
   return 'じゅうどうくん そうさログ（カード: F=まえへ R=みぎを むく L=ひだりを むく T=なげる / 配置: S=スタート G=ゴール E=あいて #=はしら）\n' + rows.map(r => r.join(',')).join('\n');
 }
-function showRecords(){
+// 設定コードを 保存して、たまっている分を 送り始める。コードの中身は 画面に出さない
+function saveSync(code){
+  if (!parseSync(code)) return showRecords('コードの かたちが ちがうよ。もういちど はりつけてね。');
+  try { localStorage.setItem(SYNCKEY, code.trim()); } catch (e) { return showRecords('ほぞん できなかったよ。'); }
+  showRecords('ほぞん したよ。');
+  sendLog();
+}
+function showRecords(syncMsg = ''){
   const l = readLog(), runs = l.filter(r => r.k === 'run');
   const clears = runs.filter(r => r.r === 'clear');
   const days = new Set(l.map(r => (r.t || '').slice(0, 10))).size;
@@ -500,9 +522,13 @@ function showRecords(){
   openModal(`<div class="rec"><h3>きろく</h3>
     <div class="sum"><div><b>${runs.length}</b>じっこう</div><div><b>${clears.length}</b>クリア</div><div><b>${days}</b>あそんだ日</div></div>
     <table><thead><tr><th>面</th><th>じっこう</th><th>クリア</th><th>クリア率</th><th>よぶんな<br>枚数</th><th>多い<br>まちがい</th></tr></thead><tbody>${per}</tbody></table>
-    <p class="muted">「よぶんな枚数」は、クリアしたときに 最短より 何枚 多く使ったかの平均です。きろくは この端末に 保存し、ゲームを よくするために 作った人へも 送ります（名前などは 送りません）。「ログを けす」で きえるのは、この端末の きろくだけです。</p>
+    <p class="muted">「よぶんな枚数」は、クリアしたときに 最短より 何枚 多く使ったかの平均です。きろくは この端末に 保存します。「せってい」を した 端末からだけ、ゲームを よくするために 作った人へも 送ります（名前などは 送りません）。「ログを けす」で きえるのは、この端末の きろくだけです。</p>
     <div class="btns"><button class="main" data-act="copylog">ログを コピー</button><button data-act="close">とじる</button><button data-act="wipe">ログを けす</button></div>
-    <div id="logout"></div></div>`);
+    <div id="logout"></div>
+    <div class="sync"><p>きろくを おくる せってい：${readSync() ? 'せってい ずみ' : 'まだ'}</p>
+    <div><input id="synccode" type="password" autocomplete="off" aria-label="せってい コード" placeholder="せってい コード"><button data-act="savesync">ほぞん</button></div>
+    <p class="muted" id="syncmsg" role="status">${syncMsg}</p></div></div>`);
+  if (syncMsg) { const r = $('box').querySelector('.rec'); r.scrollTop = r.scrollHeight; } // 知らせる文は いちばん下にある
 }
 
 // ---- state ----
@@ -697,6 +723,7 @@ $('modal').addEventListener('click', e => {
   else if (act === 'new') newProblem('しっぱい後');
   else if (act === 'copylog') copyLog(e.target);
   else if (act === 'wipe') { if (e.target.dataset.sure) { try { localStorage.removeItem(LOGKEY); } catch (er) {} showRecords(); } else { e.target.dataset.sure = '1'; e.target.textContent = 'もう一度 おすと けします'; $('modal').classList.add('show'); } }
+  else if (act === 'savesync') saveSync($('synccode').value);
   else if (act === 'close') {}
   else if (act === 'fix') { resetBoard(); say('どこを なおせば いいかな？ ならべた カードを タップで けせるよ。'); }
 });
