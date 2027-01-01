@@ -30,6 +30,15 @@ test('すでにある id は書かずに saved で返す', () => {
   assert.deepEqual(g.rows().map(r => r[13]), [uuid(1), uuid(2)]);
 });
 
+test('シートの行を使い切っても、行を足して書き続ける', () => {
+  const g = loadGas();
+  for (let i = 0; i < 1050; i += 50) {
+    const { ok, saved } = g.send(Array.from({ length: 50 }, (_, j) => run(i + j)));
+    assert.ok(ok && saved.length === 50, `${i + 50}件目まで書ける`);
+  }
+  assert.equal(g.rows().length, 1050);
+});
+
 test('合わない値は rejected にして、書かない', () => {
   const bad = {
     '数式の日時': { t: '=NOW()' }, '無い月': { t: '2027-13-01 00:00:00' }, '種類': { k: 'x' }, 'ステージ': { s: 6 }, '文字の数字': { s: '3' },

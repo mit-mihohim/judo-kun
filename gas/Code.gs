@@ -91,6 +91,8 @@ function append_(sheet, records) {
     rows.push(COLUMNS.map(function (key) { return isEmpty_(rec[key]) ? '' : rec[key]; }).concat([now]));
   });
   if (!rows.length) return;
+  var lack = last + rows.length - sheet.getMaxRows();
+  if (lack > 0) sheet.insertRowsAfter(sheet.getMaxRows(), lack); // 行を使い切ると範囲外で書けない
   sheet.getRange(last + 1, 1, rows.length, HEADER.length).setValues(rows);
   SpreadsheetApp.flush(); // ロックを放す前に書き終える
 }

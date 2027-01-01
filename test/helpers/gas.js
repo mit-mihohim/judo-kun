@@ -10,12 +10,16 @@ function loadGas({ token = 'test-token', setup = true } = {}) {
 
   function makeSheet() {
     const rows = [];
+    let maxRows = 1000; // 新しいシートの行数
     return {
       rows,
       getLastRow: () => rows.length,
+      getMaxRows: () => maxRows,
+      insertRowsAfter(after, n) { maxRows += n; },
       setFrozenRows() {},
       getRange(r, c, h, w) {
         if (typeof r === 'string') return { setNumberFormat() {} };
+        if (r + h - 1 > maxRows) throw new Error('範囲がシートの外');
         return {
           getValues: () => Array.from({ length: h }, (_, i) => Array.from({ length: w }, (_, j) => rows[r - 1 + i]?.[c - 1 + j] ?? '')),
           setValues(values) {
